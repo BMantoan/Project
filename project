@@ -1,0 +1,69 @@
+#include <windows.h>
+#include <iostream>
+
+using namespace std;
+
+// Shared resources
+int counter = 0;
+HANDLE finishedEvent;  // Event to signal counting up finished
+CRITICAL_SECTION cs;   // Critical section for synchronization
+
+// Thread 1: Count Up
+DWORD WINAPI countUp(LPVOID)
+{
+    for (int i = 0; i <= 20; i++)
+    {
+        EnterCriticalSection(&cs);
+        counter = i;
+        cout << "Counting Up: " << counter << endl;
+        LeaveCriticalSection(&cs);
+
+        Sleep(200); // milliseconds
+    }
+
+    // Signal that counting up is finished
+    SetEvent(finishedEvent);
+    return 0;
+}
+
+// Thread 2: Count Down
+DWORD WINAPI countDown(LPVOID)
+{
+    // Wait until thread 1 finishes
+    WaitForSingleObject(finishedEvent, INFINITE);
+
+    for (int i = 20; i >= 0; i--)
+    {
+        EnterCriticalSection(&cs);
+        counter = i;
+        cout << "Counting Down: " << counter << endl;
+        LeaveCriticalSection(&cs);
+
+        Sleep(200);
+    }
+    return 0;
+}
+
+int main()
+{
+    // Initialize synchronization objects
+    InitializeCriticalSection(&cs);
+    finishedEvent = CreateEvent(NULL, TRUE, FALSE, NULL); // manual reset, initially not signaled
+
+    // Create threads
+    HANDLE t1 = CreateThread(NULL, 0, countUp, NULL, 0, NULL);
+    HANDLE t2 = CreateThread(NULL, 0, countDown, NULL, 0, NULL);
+
+    // Wait for threads to finish
+    HANDLE threads[] = { t1, t2 };
+    WaitForMultipleObjects(2, threads, TRUE, INFINITE);
+
+    // Clean up
+    CloseHandle(t1);
+    CloseHandle(t2);
+    CloseHandle(finishedEvent);
+    DeleteCriticalSection(&cs);
+
+    cout << "Program Finished." << endl;
+    return 0;
+}
